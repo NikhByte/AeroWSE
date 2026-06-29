@@ -3,3 +3,5 @@ AeroWSE: A real-time tactical drone swarm simulator powered by the Cerebras API.
 ## Features
 - Real-time WebGL Swarm Physics
 - Cerebras Gemma 4 Multiagent Architecture
+## Setup
+`npm install && npm start`
