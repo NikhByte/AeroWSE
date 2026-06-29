@@ -43,6 +43,7 @@ let huntModeActive = true;
 
 // Enemy Evasive Flight variables
 let enemyDroneVel = new THREE.Vector3(2.5, 0, 2.5);
+let wanderAngle = Math.random() * Math.PI * 2;
 let enemyWaypoints = [
   new THREE.Vector3(200, 70, 200),
   new THREE.Vector3(-200, 80, -200),
@@ -178,6 +179,65 @@ function createHostileDroneGeometry() {
   return group;
 }
 
+function createBattlefieldBunkerMesh(radius, height) {
+  const group = new THREE.Group();
+
+  // 1. Concrete Hexagonal Base
+  const baseGeom = new THREE.CylinderGeometry(radius, radius * 1.1, height * 0.7, 6);
+  const baseMat = new THREE.MeshPhongMaterial({
+    color: 0x222225,
+    specular: 0x333338,
+    shininess: 30,
+    flatShading: true
+  });
+  const base = new THREE.Mesh(baseGeom, baseMat);
+  base.position.y = height * 0.35;
+  group.add(base);
+
+  // 2. Mechanical Support Collar / Metal Ring
+  const collarGeom = new THREE.CylinderGeometry(radius * 0.8, radius * 0.8, height * 0.08, 12);
+  const metalMat = new THREE.MeshPhongMaterial({
+    color: 0x44444c,
+    emissive: 0x111115,
+    shininess: 80,
+    flatShading: true
+  });
+  const collar = new THREE.Mesh(collarGeom, metalMat);
+  collar.position.y = height * 0.74;
+  group.add(collar);
+
+  // 3. Command Dome / Radar Spherical cap
+  const domeGeom = new THREE.SphereGeometry(radius * 0.75, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  const dome = new THREE.Mesh(domeGeom, baseMat);
+  dome.position.y = height * 0.78;
+  group.add(dome);
+
+  // 4. Double Sky Defense Cannons
+  const cannonGeom = new THREE.CylinderGeometry(radius * 0.08, radius * 0.08, height * 0.35, 8);
+  cannonGeom.rotateX(Math.PI / 3); // angled upwards pointing to sky
+  
+  const leftCannon = new THREE.Mesh(cannonGeom, metalMat);
+  leftCannon.position.set(-radius * 0.25, height * 0.88, radius * 0.15);
+  group.add(leftCannon);
+
+  const rightCannon = new THREE.Mesh(cannonGeom, metalMat);
+  rightCannon.position.set(radius * 0.25, height * 0.88, radius * 0.15);
+  group.add(rightCannon);
+
+  // 5. Flashing warning red beacon light at the tip
+  const beaconGeom = new THREE.SphereGeometry(radius * 0.1, 8, 8);
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444
+  });
+  const beacon = new THREE.Mesh(beaconGeom, beaconMat);
+  beacon.position.y = height * 0.95;
+  group.add(beacon);
+
+  group.userData = { beaconMesh: beacon };
+
+  return group;
+}
+
 // ----------------------------------------------------
 // DroneAgent Class (3-Layer Brain Architecture)
 // ----------------------------------------------------
@@ -252,11 +312,11 @@ class DroneAgent {
     );
     const intentForce = new THREE.Vector3().subVectors(intentTarget, this.position);
     if (intentForce.length() > 0) {
-      intentForce.normalize().multiplyScalar(this.speedMultiplier * 4.0);
+      intentForce.normalize().multiplyScalar(this.speedMultiplier * 150.0);
     }
 
     // Combine layers: Reactive override force superimposes on Tactical steering
-    const totalForce = intentForce.add(reactiveForce.multiplyScalar(3.0));
+    const totalForce = intentForce.add(reactiveForce.multiplyScalar(75.0));
     
     // Apply wind
     const angleRad = (windDirection * Math.PI) / 180;
@@ -268,7 +328,7 @@ class DroneAgent {
     totalForce.add(windForce);
 
     this.velocity.add(totalForce.multiplyScalar(dt));
-    this.velocity.clampLength(0, this.speedMultiplier * 6.0);
+    this.velocity.clampLength(0, this.speedMultiplier * 180.0);
     this.position.add(this.velocity.clone().multiplyScalar(dt));
 
     // Update 3D orientation and banking bank/pitch values
@@ -621,31 +681,21 @@ function init3D() {
   explosionMesh = new THREE.Mesh(explGeom, explMat);
   scene.add(explosionMesh);
 
-  // Cylinder hurdles
+  // Cylinder hurdles (Now detailed combat watchtowers/bunkers)
   obstacles.forEach((obs, idx) => {
-    const obsGeom = new THREE.CylinderGeometry(obs.radius, obs.radius, obs.height, 24, 1, true);
-    const obsMat = new THREE.MeshPhongMaterial({
-      color: 0x00ff66,
-      emissive: 0x00b33c,
-      emissiveIntensity: 1.5,
-      transparent: true,
-      opacity: 0.25,
-      side: THREE.DoubleSide,
-      wireframe: true
-    });
-    const obsMesh = new THREE.Mesh(obsGeom, obsMat);
+    const obsMesh = createBattlefieldBunkerMesh(obs.radius, obs.height);
     const tHeight = getTerrainHeight(obs.position.x, obs.position.z);
-    obsMesh.position.set(obs.position.x, tHeight + obs.height / 2, obs.position.z);
+    obsMesh.position.set(obs.position.x, tHeight, obs.position.z);
     scene.add(obsMesh);
     obsMesh.visible = false;
     obstacleMeshes.push(obsMesh);
 
-    const obsBaseGeom = new THREE.RingGeometry(obs.radius - 2, obs.radius + 2, 24);
+    const obsBaseGeom = new THREE.RingGeometry(obs.radius - 1, obs.radius + 5, 32);
     obsBaseGeom.rotateX(-Math.PI / 2);
     const obsBaseMat = new THREE.MeshBasicMaterial({
-      color: 0x00ff66,
+      color: 0xef4444,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.45,
       side: THREE.DoubleSide
     });
     const obsBaseMesh = new THREE.Mesh(obsBaseGeom, obsBaseMat);
@@ -748,53 +798,78 @@ function updateSwarmPhysics(dt) {
   }
 
   // Determine active enemy target positions (piloted vs autonomous)
-  if (cursorLeaderActive || (isMouseOnCanvas && !cursorLeaderActive)) {
-    finalTarget.copy(mouse3D);
-    finalTarget.y += 50.0;
-    targetAdjustedTarget.copy(finalTarget);
+  // Hostile target operates under 100% autonomous evasive agent pilot logic
+  if (false) {
+    // disabled
   } else {
-    // Evasive autonomous enemy waypoint flight
-    const activeWp = enemyWaypoints[currentWaypointIdx];
-    const distToWp = finalTarget.distanceTo(activeWp);
+    // Evasive autonomous enemy fighter pilot logic (Wander + active escape + obstacle cover)
+    // 1. Organic random wander walks
+    wanderAngle += (Math.random() - 0.5) * 0.4;
     
-    if (distToWp < 50.0) {
-      currentWaypointIdx = Math.floor(Math.random() * enemyWaypoints.length);
-    }
+    // Choose dynamic target coordinates
+    const steer = new THREE.Vector3(
+      Math.cos(wanderAngle) * 50.0,
+      (Math.random() - 0.5) * 10.0,
+      Math.sin(wanderAngle) * 50.0
+    );
 
-    const steer = new THREE.Vector3().subVectors(activeWp, finalTarget).normalize().multiplyScalar(4.0);
-
-    // Evade Swarm Center
+    // 2. Active escape from Swarm Center (Run away)
     const distToSwarm = finalTarget.distanceTo(swarmCenter);
-    if (distToSwarm < 200) {
-      const evadeSwarm = new THREE.Vector3().subVectors(finalTarget, swarmCenter).normalize().multiplyScalar(7.0 * (200 - distToSwarm) / 200);
-      steer.add(evadeSwarm);
+    if (distToSwarm < 250) {
+      const escape = new THREE.Vector3().subVectors(finalTarget, swarmCenter).normalize().multiplyScalar(160.0);
+      steer.add(escape);
     }
 
-    // Evade green cylinders
-    obstacles.forEach(obs => {
-      const dx = finalTarget.x - obs.position.x;
-      const dz = finalTarget.z - obs.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < obs.radius + 35) {
-        const avoidForce = new THREE.Vector3(dx, 0, dz).normalize().multiplyScalar(6.0 * ((obs.radius + 35) - dist) / (obs.radius + 35));
-        steer.add(avoidForce);
+    // 3. Dodge closest incoming drone (Emergency barrel-roll maneuver)
+    let closestDrone = null;
+    let closestDist = Infinity;
+    drones.forEach(d => {
+      const dDist = d.position.distanceTo(finalTarget);
+      if (dDist < closestDist) {
+        closestDist = dDist;
+        closestDrone = d;
       }
     });
 
-    const terrainHeight = getTerrainHeight(finalTarget.x, finalTarget.z);
-    const targetAlt = terrainHeight + 55.0;
-    steer.y += (targetAlt - finalTarget.y) * 0.12;
+    if (closestDrone && closestDist < 120) {
+      // Dash away from the incoming vector laterally
+      const approachVec = new THREE.Vector3().subVectors(finalTarget, closestDrone.position);
+      const dodgeDir = new THREE.Vector3(-approachVec.z, 0, approachVec.x).normalize(); // 90 degrees offset
+      const dodgePower = (120 - closestDist) * 3.5;
+      steer.add(dodgeDir.multiplyScalar(dodgePower));
+      steer.y += (Math.random() - 0.2) * dodgePower * 0.5; // sudden altitude changes
+    }
 
-    enemyDroneVel.lerp(steer, 0.04);
-    enemyDroneVel.clampLength(0, 6.0);
-    finalTarget.add(enemyDroneVel);
+    // 4. Use obstacles as shields (Steer to keep drifting cylinders between target and swarm)
+    if (obstacleActive) {
+      obstacles.forEach(obs => {
+        const obsDist = finalTarget.distanceTo(obs.position);
+        if (obsDist < 250) {
+          // Calculate vector pointing from swarm center to obstacle
+          const swarmToObs = new THREE.Vector3().subVectors(obs.position, swarmCenter).normalize();
+          // Steer behind the obstacle relative to the swarm center
+          const shieldTarget = obs.position.clone().add(swarmToObs.multiplyScalar(obs.radius + 30));
+          const shieldForce = new THREE.Vector3().subVectors(shieldTarget, finalTarget).normalize().multiplyScalar(130.0);
+          steer.add(shieldForce);
+        }
+      });
+    }
+
+    // Evasion height constraints
+    const terrainHeight = getTerrainHeight(finalTarget.x, finalTarget.z);
+    const targetAlt = Math.max(terrainHeight + 45.0, Math.min(220, finalTarget.y + steer.y));
+    steer.y = (targetAlt - finalTarget.y) * 5.0;
+
+    enemyDroneVel.lerp(steer, 0.08);
+    enemyDroneVel.clampLength(0, 160.0);
+    finalTarget.add(enemyDroneVel.clone().multiplyScalar(dt));
 
     // World boundary limits
     const bounds = 420;
-    if (finalTarget.x < -bounds) { finalTarget.x = -bounds; enemyDroneVel.x *= -0.8; }
-    if (finalTarget.x > bounds) { finalTarget.x = bounds; enemyDroneVel.x *= -0.8; }
-    if (finalTarget.z < -bounds) { finalTarget.z = -bounds; enemyDroneVel.z *= -0.8; }
-    if (finalTarget.z > bounds) { finalTarget.z = bounds; enemyDroneVel.z *= -0.8; }
+    if (finalTarget.x < -bounds) { finalTarget.x = -bounds; enemyDroneVel.x *= -0.8; wanderAngle += Math.PI; }
+    if (finalTarget.x > bounds) { finalTarget.x = bounds; enemyDroneVel.x *= -0.8; wanderAngle += Math.PI; }
+    if (finalTarget.z < -bounds) { finalTarget.z = -bounds; enemyDroneVel.z *= -0.8; wanderAngle += Math.PI; }
+    if (finalTarget.z > bounds) { finalTarget.z = bounds; enemyDroneVel.z *= -0.8; wanderAngle += Math.PI; }
 
     targetVelocity.copy(enemyDroneVel);
     targetAdjustedTarget.copy(finalTarget);
@@ -830,7 +905,7 @@ function updateSwarmPhysics(dt) {
 
     drones.forEach(d => {
       const dist = d.position.distanceTo(finalTarget);
-      if (dist < 28) {
+      if (dist < 36) {
         const now = Date.now();
         if (now - lastHitTime > 300) {
           totalInterceptHits++;
@@ -862,31 +937,54 @@ function updateSwarmPhysics(dt) {
     swarmLight.position.y += 12;
   }
 
-  // Oscillating Hurdles Cylinder physics
+  // Autonomous Drifting Obstacles physics (physics-driven terrain shifts)
   if (obstacleActive) {
     obstacles.forEach((obs, idx) => {
-      obs.angle += obs.baseSpeed;
-      const prevPos = obs.position.clone();
-      
-      if (idx === 0) {
-        obs.position.x = -120 + Math.sin(obs.angle) * 75;
-        obs.position.z = Math.cos(obs.angle) * 75;
-      } else if (idx === 1) {
-        obs.position.x = 100 + Math.cos(obs.angle) * 85;
-        obs.position.z = 60 + Math.sin(obs.angle) * 85;
-      } else {
-        obs.position.x = Math.sin(obs.angle) * 95;
-        obs.position.z = -130 + Math.cos(obs.angle) * 95;
-      }
+      // 1. Organic random walk forces
+      const wander = new THREE.Vector3(
+        (Math.random() - 0.5) * 14.0,
+        0,
+        (Math.random() - 0.5) * 14.0
+      );
+      obs.velocity.add(wander.multiplyScalar(dt));
 
-      obs.velocity.subVectors(obs.position, prevPos); // calculate obstacle velocity for payload
+      // 2. Avoid/bounce off other active cylinders
+      obstacles.forEach(other => {
+        if (other.id === obs.id) return;
+        const diff = new THREE.Vector3().subVectors(obs.position, other.position);
+        const dist = Math.hypot(diff.x, diff.z);
+        const minDist = obs.radius + other.radius + 30; // buffer margin
+        if (dist < minDist) {
+          const pushStrength = (minDist - dist) * 2.0;
+          obs.velocity.add(diff.normalize().multiplyScalar(pushStrength));
+        }
+      });
+
+      // Clamp velocity values to prevent runaway acceleration
+      obs.velocity.clampLength(0, 35.0);
+      obs.position.add(obs.velocity.clone().multiplyScalar(dt));
+      obs.position.y = 0; // lock base to flat grid plane
+
+      // 3. Rebound off world borders
+      const limit = 400;
+      if (obs.position.x < -limit) { obs.position.x = -limit; obs.velocity.x *= -1.2; }
+      if (obs.position.x > limit) { obs.position.x = limit; obs.velocity.x *= -1.2; }
+      if (obs.position.z < -limit) { obs.position.z = -limit; obs.velocity.z *= -1.2; }
+      if (obs.position.z > limit) { obs.position.z = limit; obs.velocity.z *= -1.2; }
 
       if (obstacleMeshes[idx]) {
         const tHeight = getTerrainHeight(obs.position.x, obs.position.z);
-        obstacleMeshes[idx].position.set(obs.position.x, tHeight + obs.height / 2, obs.position.z);
+        obstacleMeshes[idx].position.set(obs.position.x, tHeight, obs.position.z);
         obstacleIndicatorMeshes[idx].position.set(obs.position.x, tHeight + 1.2, obs.position.z);
         
-        obstacleMeshes[idx].rotation.y += 0.01;
+        // Animate/flash warning red light beacons on top of the bunkers
+        const beacon = obstacleMeshes[idx].userData?.beaconMesh;
+        if (beacon) {
+          const flashScale = 1.0 + Math.sin(Date.now() * 0.012) * 0.3;
+          beacon.scale.setScalar(flashScale);
+        }
+
+        obstacleMeshes[idx].rotation.y += 0.008;
         obstacleMeshes[idx].visible = true;
         obstacleIndicatorMeshes[idx].visible = true;
       }
@@ -902,6 +1000,57 @@ function updateSwarmPhysics(dt) {
   document.getElementById('disp-cohesion').innerText = avgSpeed.toFixed(1) + ' m/s';
   document.getElementById('disp-separation').innerText = `${statsActiveActive()}`;
   document.getElementById('disp-target').innerText = `[${Math.round(finalTarget.x)}, ${Math.round(finalTarget.y)}, ${Math.round(finalTarget.z)}]`;
+
+  // 1. Calculate closest drone distance to hostile target
+  let minDroneDist = Infinity;
+  drones.forEach(d => {
+    const dDist = d.position.distanceTo(finalTarget);
+    if (dDist < minDroneDist) minDroneDist = dDist;
+  });
+
+  // 2. Calculate average battery charge
+  const totalBattery = drones.reduce((sum, d) => sum + d.battery, 0);
+  const avgBattery = totalBattery / drones.length;
+
+  // 3. Update Full-Screen HUD UI elements (only active in DOM if in radar mode)
+  if (document.body.classList.contains('radar-mode')) {
+    const closestEl = document.getElementById('hud-closest-drone');
+    if (closestEl) closestEl.innerText = minDroneDist.toFixed(1) + ' m';
+
+    const velEl = document.getElementById('hud-hostile-vel');
+    if (velEl) velEl.innerText = targetVelocity.length().toFixed(1) + ' m/s';
+
+    const windEl = document.getElementById('hud-wind-val');
+    if (windEl) windEl.innerText = currentWindSpeed + ' km/h';
+
+    const calamityEl = document.getElementById('hud-calamity-val');
+    if (calamityEl) {
+      calamityEl.innerText = calamityActive ? 'TYPHOON ALERT' : 'NOMINAL';
+      calamityEl.className = calamityActive ? 'hud-red' : 'hud-green';
+    }
+
+    const tacticEl = document.getElementById('hud-oracle-tactic');
+    if (tacticEl) {
+      const activeIntent = drones[0] ? drones[0].currentIntent : 'chase';
+      tacticEl.innerText = activeIntent.toUpperCase();
+    }
+
+    const batEl = document.getElementById('hud-battery-avg');
+    if (batEl) {
+      batEl.innerText = avgBattery.toFixed(1) + '%';
+      batEl.className = avgBattery < 20 ? 'hud-red' : 'hud-green';
+    }
+
+    const scoreEl = document.getElementById('hud-score-val');
+    if (scoreEl) scoreEl.innerText = totalInterceptHits;
+
+    const infEl = document.getElementById('hud-inf-type');
+    if (infEl) {
+      const queryingCount = drones.filter(d => d.isThinking).length;
+      infEl.innerText = isLLMActive ? (queryingCount > 0 ? `QUERYING (${queryingCount})` : 'AGENT ACTIVE') : 'REACTIVE CORES';
+      infEl.className = isLLMActive ? 'hud-purple' : 'hud-blue';
+    }
+  }
 }
 
 // ----------------------------------------------------
@@ -1068,8 +1217,10 @@ function toggleRadarMode() {
 function setPreset(type) {
   if (cursorLeaderActive) {
     cursorLeaderActive = false;
-    document.getElementById('cursor-leader-toggle').checked = false;
-    document.getElementById('cursor-leader-label').innerText = "Disabled";
+    const toggle = document.getElementById('cursor-leader-toggle');
+    if (toggle) toggle.checked = false;
+    const label = document.getElementById('cursor-leader-label');
+    if (label) label.innerText = "Disabled";
   }
 
   const buttons = document.querySelectorAll('.preset-btn');
@@ -1241,11 +1392,18 @@ function tick(timestamp) {
   const dt = Math.min((timestamp - lastTime) / 1000, 0.1); // cap elapsed frame time delta
   lastTime = timestamp;
 
-  // Animate orbital camera controls
-  controls.update();
-
   // Run physics & combat updates
   updateSwarmPhysics(dt);
+
+  // Smoothly translate camera target and position to lock on evasive enemy target
+  const prevTarget = controls.target.clone();
+  controls.target.copy(finalTarget);
+  
+  const targetDelta = new THREE.Vector3().subVectors(finalTarget, prevTarget);
+  camera.position.add(targetDelta);
+
+  // Animate orbital camera controls
+  controls.update();
 
   // Severe typhoon weather visuals
   if (calamityActive) {
