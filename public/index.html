@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroWSE - Tactical AI Command Controller</title>
+  <!-- Google Fonts Outfit & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Remix Icons for crisp line icons -->
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@4.1.0/fonts/remixicon.css" rel="stylesheet">
+  <!-- Local Three.js and OrbitControls -->
+  <script src="three.min.js?v=2.2"></script>
+  <script src="OrbitControls.js?v=2.2"></script>
+  <link rel="stylesheet" href="style.css?v=2.2">
+</head>
+<body>
+  <!-- Error overlay banner -->
+  <div id="error-banner" style="display:none; position:fixed; top:0; left:0; width:100%; background:#ef4444; color:white; padding:15px; text-align:center; font-family:monospace; z-index:99999; font-size:12px; box-shadow:0 4px 15px rgba(0,0,0,0.5);">
+    <strong>JavaScript Error Detected:</strong> <span id="error-message"></span>
+  </div>
+  <script>
+    window.addEventListener('error', function(e) {
+      document.getElementById('error-banner').style.display = 'block';
+      document.getElementById('error-message').innerText = e.message + ' at ' + e.filename + ':' + e.lineno;
+    });
+  </script>
+  <!-- Ambient background glow orbs -->
+  <div class="glow-orb glow-green"></div>
+  <div class="glow-orb glow-blue"></div>
+  
+  <div class="dashboard-wrapper">
+    <!-- Header floating glass bar -->
+    <header class="header-bar">
+      <div class="logo-area">
+        <div class="logo-icon" style="color: #aa44ff; border-color: rgba(170, 68, 255, 0.4); background: rgba(170, 68, 255, 0.1); box-shadow: 0 0 15px rgba(170, 68, 255, 0.25);"><i class="ri-globe-line"></i></div>
+        <div>
+          <h1>AeroWSE</h1>
+          <p>Autonomous AI Swarm Battle Deck</p>
+        </div>
+      </div>
+      
+      <div class="header-right">
+        <button class="radar-toggle-btn" onclick="toggleRadarMode()">
+          <i class="ri-fullscreen-line" id="radar-toggle-icon"></i>
+          <span id="radar-toggle-text">FULL RADAR</span>
+        </button>
+        <div class="system-status">
+          <div class="status-indicator online"></div>
+          <span>12 CORES INDEPENDENT</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Bento Grid Layout -->
+    <main class="bento-grid">
+      <!-- 1. LEFT COLUMN: Control Panel & Swarm Agents List -->
+      <div class="col-span-3 bento-column-left">
+        <section class="bento-card card-bezel control-panel">
+          <div class="card-inner">
+            <div class="api-main-toggle-wrapper" style="margin-bottom: 20px;">
+              <button id="api-master-toggle-btn" class="api-master-btn offline" onclick="toggleLLM()" style="width: 100%; padding: 14px; border-radius: 16px; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.08); color: #ef4444; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 11px; letter-spacing: 1.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: all 0.3s ease; box-shadow: 0 4px 15px rgba(239, 68, 68, 0.05);">
+                <i class="ri-checkbox-blank-circle-fill" style="font-size: 10px;"></i>
+                <span id="api-master-toggle-text">CEREBRAS API: OFFLINE</span>
+              </button>
+            </div>
+
+            <div class="section-title">
+              <i class="ri-settings-5-line"></i>
+              <h2>ENVIRONMENT PRESETS</h2>
+            </div>
+            
+            <div class="scenario-buttons">
+              <button class="preset-btn active" id="btn-normal" onclick="setPreset('normal')">
+                <i class="ri-rocket-line"></i>
+                <div>
+                  <span class="btn-title">Standard Transit</span>
+                  <span class="btn-desc">Clear skies, calm conditions</span>
+                </div>
+              </button>
+              <button class="preset-btn" id="btn-wind" onclick="setPreset('wind')">
+                <i class="ri-windy-line"></i>
+                <div>
+                  <span class="btn-title">Wind Shear Test</span>
+                  <span class="btn-desc">45 km/h strong headwind</span>
+                </div>
+              </button>
+              <button class="preset-btn" id="btn-obstacle" onclick="setPreset('obstacle')">
+                <i class="ri-prohibited-line"></i>
+                <div>
+                  <span class="btn-title">Obstacle Chokepoint</span>
+                  <span class="btn-desc">Path blocked by concrete structure</span>
+                </div>
+              </button>
+              <button class="preset-btn" id="btn-battery" onclick="setPreset('battery')">
+                <i class="ri-battery-low-line"></i>
+                <div>
+                  <span class="btn-title">Critical Power</span>
+                  <span class="btn-desc">Battery drops to 12% emergency</span>
+                </div>
+              </button>
+              <button class="preset-btn" id="btn-calamity" onclick="setPreset('calamity')">
+                <i class="ri-thunderstorms-line"></i>
+                <div>
+                  <span class="btn-title">Natural Calamity</span>
+                  <span class="btn-desc">Typhoon wind shear & lightning</span>
+                </div>
+              </button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-title">
+              <i class="ri-pulse-line"></i>
+              <h2>TELEMETRY CONFIG</h2>
+            </div>
+            
+            <div class="config-sliders">
+              <div class="config-row">
+                <label for="battery-slider">Battery Charge</label>
+                <div class="slider-wrapper">
+                  <input type="range" id="battery-slider" min="5" max="100" value="85" oninput="updateTelemetryFromUI()">
+                  <span class="slider-val" id="battery-val">85%</span>
+                </div>
+              </div>
+              
+              <div class="config-row">
+                <label for="wind-slider">Wind Velocity</label>
+                <div class="slider-wrapper">
+                  <input type="range" id="wind-slider" min="0" max="60" value="5" oninput="updateTelemetryFromUI()">
+                  <span class="slider-val" id="wind-val">5 km/h</span>
+                </div>
+              </div>
+
+              <div class="config-row">
+                <label>Obstacle Boundary</label>
+                <div class="toggle-wrapper">
+                  <span class="toggle-label" id="obstacle-label">Disabled</span>
+                  <label class="switch">
+                    <input type="checkbox" id="obstacle-toggle" onchange="updateTelemetryFromUI()">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="config-row">
+                <label>Cursor Follower Mode</label>
+                <div class="toggle-wrapper">
+                  <span class="toggle-label" id="cursor-leader-label">Disabled</span>
+                  <label class="switch">
+                    <input type="checkbox" id="cursor-leader-toggle" onchange="toggleCursorLeader()">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="config-row">
+                <label>Cerebras Swarm API</label>
+                <div class="toggle-wrapper" style="border-color: rgba(170, 68, 255, 0.25);">
+                  <span class="toggle-label" id="llm-panel-toggle-label" style="color: #c79eff;">Disabled</span>
+                  <label class="switch">
+                    <input type="checkbox" id="llm-panel-toggle" onchange="toggleLLM()">
+                    <span class="switch-slider purple-switch"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-title">
+              <i class="ri-key-2-line"></i>
+              <h2>CEREBRAS CREDENTIALS</h2>
+            </div>
+            <div class="api-key-input">
+              <div class="input-bezel">
+                <input type="password" id="api-key" placeholder="Using session key" value="" disabled>
+                <button class="toggle-pw-btn" onclick="togglePasswordVisibility()"><i class="ri-eye-line" id="eye-icon"></i></button>
+              </div>
+              <p class="key-hint">API keys are loaded in process.env inside server.js.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- SWARM AGENTS List Panel -->
+        <section class="bento-card card-bezel agent-command-panel" id="agent-command-net">
+          <div class="card-inner">
+            <div class="section-title">
+              <i class="ri-git-branch-line"></i>
+              <h2>SWARM AGENTS DETAILED VIEW</h2>
+            </div>
+            <div class="agent-network-list" id="agent-hud-list">
+              <!-- Dynamically populated from app.js -->
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 2. CENTER COLUMN: Live Simulation Viewer -->
+      <section class="bento-card col-span-6 card-bezel simulation-view">
+        <div class="card-inner sim-container">
+          <!-- Speed Metrics Bar -->
+          <div id="speed-metrics-bar" class="speed-metrics-bar">
+            <span class="metrics-label" style="color: #aa44ff;">🔮 ORACLE STRATEGY</span>
+            <span class="metrics-content" id="metrics-sync-info">12 agents | Staggered waves | Waiting for sync...</span>
+          </div>
+
+          <!-- Floating loop controller overlay -->
+          <div class="floating-controls">
+            <button class="control-toggle-btn" id="llm-toggle" onclick="toggleLLM()">
+              <div class="pulse-ring"></div>
+              <i class="ri-robot-2-line"></i>
+              <span id="llm-toggle-text">Cerebras Gemma 4 Loop: DISABLED</span>
+            </button>
+
+            <button class="sim-reset-btn" id="hud-mode-btn" onclick="toggleHUDMode()" title="Toggle Fighter Jet HUD Mode" style="margin-left: 8px; color: #10b981; border-color: rgba(16, 185, 129, 0.3);">
+              <i class="ri-radar-fill"></i>
+            </button>
+            <button class="sim-reset-btn" onclick="resetSim()" title="Reset Swarm Position">
+              <i class="ri-restart-line"></i>
+            </button>
+          </div>
+
+          <!-- Simulation HUD Overlays -->
+          <div id="hud-overlay" style="position: absolute; top: 75px; left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 10; text-align: center; font-family: 'Plus Jakarta Sans', sans-serif;">
+            <div id="intercept-status" style="display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); padding: 8px 16px; border-radius: 8px; backdrop-filter: blur(10px); color: var(--glow-red); text-shadow: 0 0 10px rgba(239, 68, 68, 0.5); font-weight: 800; font-size: 14px; letter-spacing: 1px; box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+              TACTICAL INTERCEPT LOCK: <span id="hud-score">0</span> INTERCEPTS
+            </div>
+          </div>
+
+          <!-- Simulation Canvas -->
+          <canvas id="sim-canvas"></canvas>
+
+          <!-- Floating details panel bottom -->
+          <div class="canvas-telemetry">
+            <div class="tel-box">
+              <span class="tel-label">Average Speed</span>
+              <span class="tel-value" id="disp-cohesion">0.0 m/s</span>
+            </div>
+            <div class="tel-box">
+              <span class="tel-label">AI Inference</span>
+              <span class="tel-value" id="disp-separation">0 querying</span>
+            </div>
+            <div class="tel-box">
+              <span class="tel-label">Hostile Position</span>
+              <span class="tel-value" id="disp-target">[250, 60, 150]</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. RIGHT COLUMN: System Log & Oracle Strategic Intel -->
+      <div class="col-span-3 bento-column-right">
+        <!-- ORACLE INTEL Glassmorphic Card -->
+        <section class="bento-card card-bezel" style="margin-bottom: 20px; border-color: rgba(170, 68, 255, 0.25);">
+          <div class="card-inner" style="background: rgba(170, 68, 255, 0.02);">
+            <div class="section-title">
+              <i class="ri-eye-line" style="color: #aa44ff;"></i>
+              <h2 style="color: #c79eff;">ORACLE STRATEGIC INTEL</h2>
+            </div>
+            <div class="agent-network-list">
+              <div class="agent-box" style="border-left: 3px solid #aa44ff; background: rgba(170, 68, 255, 0.03);">
+                <div class="agent-header">
+                  <span class="agent-name" style="color: #c79eff;"><i class="ri-shield-user-line"></i> STRATEGY ORACLE</span>
+                  <span class="threat-badge low" id="oracle-threat-badge">LOW</span>
+                </div>
+                <div class="agent-body" style="font-size: 10px; margin-top: 6px; display: flex; flex-direction: column; gap: 8px;">
+                  <div>
+                    <span style="color: var(--text-secondary); display:block; font-size:8px; text-transform:uppercase;">Situation Assessment:</span>
+                    <span id="oracle-situation" style="color: var(--text-primary); font-weight:700;">Scanning sector...</span>
+                  </div>
+                  <div>
+                    <span style="color: var(--text-secondary); display:block; font-size:8px; text-transform:uppercase;">Dominant Strategy Command:</span>
+                    <span id="oracle-command" style="color: #10b981; font-weight:700;">Maintain visual scan</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- System Log & Inference stats -->
+        <section class="bento-card card-bezel console-panel" style="flex: 1;">
+          <div class="card-inner">
+            <div class="section-title">
+              <i class="ri-speed-up-line"></i>
+              <h2>PERFORMANCE</h2>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-card">
+                <span class="m-label">Decisions Stats</span>
+                <span class="m-val green" id="metric-tps">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="m-label">Inference Latency</span>
+                <span class="m-val blue" id="metric-latency">-</span>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-title">
+              <i class="ri-terminal-box-line"></i>
+              <h2>COMBAT DECK LOG</h2>
+            </div>
+
+            <div class="console-output" id="console-logs">
+              <div class="console-line system">Swarm radar deck online. Awaiting target...</div>
+            </div>
+            
+            <div class="divider"></div>
+            
+            <div class="reasoning-box" style="background: rgba(170, 68, 255, 0.05); border-color: rgba(170, 68, 255, 0.15);">
+              <span class="reasoning-title" style="color: #c79eff;">ORACLE Broadcast Log:</span>
+              <p class="reasoning-content" id="reasoning-content">Awaiting multimodal vision analysis update feed.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js?v=2.4"></script>
+</body>
+</html>
