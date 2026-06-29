@@ -1,0 +1,13 @@
+{
+  "name": "aerowse",
+  "version": "1.0.0",
+  "description": "Real-time drone swarm controller simulation using Gemma 4 via Cerebras API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}
