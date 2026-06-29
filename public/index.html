@@ -145,12 +145,12 @@
               </div>
 
               <div class="config-row">
-                <label>Cursor Follower Mode</label>
-                <div class="toggle-wrapper">
-                  <span class="toggle-label" id="cursor-leader-label">Disabled</span>
-                  <label class="switch">
-                    <input type="checkbox" id="cursor-leader-toggle" onchange="toggleCursorLeader()">
-                    <span class="switch-slider"></span>
+                <label>Hostile UAV Control</label>
+                <div class="toggle-wrapper" style="border-color: rgba(239, 68, 68, 0.25);">
+                  <span class="toggle-label" style="color: #ef4444; font-weight: 700; display:flex; align-items:center; gap:6px;"><i class="ri-shield-flash-line"></i> AGENT BRAIN</span>
+                  <label class="switch" style="opacity: 0.5; pointer-events: none;">
+                    <input type="checkbox" checked disabled>
+                    <span class="switch-slider" style="background-color: #ef4444 !important; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);"></span>
                   </label>
                 </div>
               </div>
@@ -204,6 +204,35 @@
           <div id="speed-metrics-bar" class="speed-metrics-bar">
             <span class="metrics-label" style="color: #aa44ff;">🔮 ORACLE STRATEGY</span>
             <span class="metrics-content" id="metrics-sync-info">12 agents | Staggered waves | Waiting for sync...</span>
+          </div>
+
+          <!-- Full-Screen Tactical Cockpit Overlays (visible only in radar-mode) -->
+          <div class="radar-hud-overlay hud-top-left">
+            <div class="hud-header"><i class="ri-cpu-line"></i> COGNITIVE DECK</div>
+            <div class="hud-row"><span>SWARM SYNC:</span> <span class="hud-green">99.4%</span></div>
+            <div class="hud-row"><span>WAFER TEMP:</span> <span>42°C</span></div>
+            <div class="hud-row"><span>CORE LOOP:</span> <span class="hud-purple" id="hud-inf-type">WAITING SYNC</span></div>
+          </div>
+
+          <div class="radar-hud-overlay hud-top-right">
+            <div class="hud-header"><i class="ri-radar-line"></i> THREAT VECTORS</div>
+            <div class="hud-row"><span>PILOT MODE:</span> <span class="hud-red">EVASIVE AI</span></div>
+            <div class="hud-row"><span>CLOSEST DIST:</span> <span id="hud-closest-drone" class="hud-green">- m</span></div>
+            <div class="hud-row"><span>HOSTILE VEL:</span> <span id="hud-hostile-vel" class="hud-blue">- m/s</span></div>
+          </div>
+
+          <div class="radar-hud-overlay hud-bottom-left">
+            <div class="hud-header"><i class="ri-compass-3-line"></i> METEOROLOGY</div>
+            <div class="hud-row"><span>WIND SHEAR:</span> <span id="hud-wind-val">5 km/h</span></div>
+            <div class="hud-row"><span>SECTOR COORD:</span> <span>GRID SEC-IV</span></div>
+            <div class="hud-row"><span>WEATHER STATE:</span> <span id="hud-calamity-val" class="hud-green">NOMINAL</span></div>
+          </div>
+
+          <div class="radar-hud-overlay hud-bottom-right">
+            <div class="hud-header"><i class="ri-shield-line"></i> ORACLE TELEMETRY</div>
+            <div class="hud-row"><span>DOM STRATEGY:</span> <span class="hud-purple" id="hud-oracle-tactic">RECON</span></div>
+            <div class="hud-row"><span>BATTERY AVG:</span> <span id="hud-battery-avg" class="hud-green">85%</span></div>
+            <div class="hud-row"><span>INTERCEPTS:</span> <span class="hud-green" id="hud-score-val">0</span></div>
           </div>
 
           <!-- Floating loop controller overlay -->
