@@ -533,7 +533,7 @@ class DroneAgent {
 // UI HUD Render List Updates
 // ----------------------------------------------------
 function renderSwarmHUDList() {
-  const container = document.getElementById('raptor-tactic')?.parentElement;
+  const container = document.querySelector('#agent-command-net .card-inner');
   if (!container) return;
   
   // Re-write contents of agent-command-panel with rows of 12 drones
@@ -571,7 +571,7 @@ function renderSwarmHUDList() {
   html += `</div>`;
   
   // Update parent agent-command-panel widget
-  document.getElementById('agent-command-net').innerHTML = html;
+  if (container) container.innerHTML = html;
 }
 
 // ----------------------------------------------------
