@@ -4,7 +4,7 @@
   "description": "Real-time drone swarm controller simulation using Gemma 4 via Cerebras API",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node api/index.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

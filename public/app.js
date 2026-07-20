@@ -4,7 +4,7 @@ const canvas = document.getElementById('sim-canvas');
 // 3D Scene Config
 let scene = new THREE.Scene();
 let camera, renderer, controls;
-let terrainMesh, gridHelper;
+let terrainMesh;
 
 // Telemetry & Environment
 let drones = [];
@@ -14,16 +14,9 @@ let adjustedTarget = new THREE.Vector3(250, 60, 150);
 let targetAdjustedTarget = new THREE.Vector3(250, 60, 150);
 
 // Interaction & Target Evasion
-let mousePos = new THREE.Vector2(-1, -1);
-let mouse3D = new THREE.Vector3(250, 0, 150);
-let cursorLeaderActive = false;
-let isMouseOnCanvas = false;
-let prevTargetPos = new THREE.Vector3(250, 0, 150);
 let targetVelocity = new THREE.Vector3(0, 0, 0);
-let lastTargetPositions = [];
 
 // Game Scores
-let score = 0;
 let totalInterceptHits = 0;
 let lastHitTime = 0;
 let explosionMesh;
@@ -44,14 +37,6 @@ let huntModeActive = true;
 // Enemy Evasive Flight variables
 let enemyDroneVel = new THREE.Vector3(2.5, 0, 2.5);
 let wanderAngle = Math.random() * Math.PI * 2;
-let enemyWaypoints = [
-  new THREE.Vector3(200, 70, 200),
-  new THREE.Vector3(-200, 80, -200),
-  new THREE.Vector3(-250, 60, 250),
-  new THREE.Vector3(250, 75, -250),
-  new THREE.Vector3(0, 90, 0)
-];
-let currentWaypointIdx = 0;
 
 // Green cylinder obstacles
 let obstacles = [
@@ -64,12 +49,10 @@ let obstacleIndicatorMeshes = [];
 
 // Autopilot Control Switch
 let isLLMActive = false;
-let oracleData = null;
 let lastBatteryTick = 0;
 
 // Three.js Objects
 let finalTargetMesh, adjustedTargetMesh;
-let cursorIndicatorMesh;
 let ambientLight, dirLight, swarmLight;
 
 // Role colors map (Hex codes & styling strings)
@@ -664,12 +647,6 @@ function init3D() {
   adjustedTargetMesh = new THREE.Mesh(targetGeometry, blueMaterial);
   scene.add(adjustedTargetMesh);
 
-  const cursorGeometry = new THREE.RingGeometry(12, 14, 16);
-  cursorGeometry.rotateX(-Math.PI / 2);
-  const cursorMaterial = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
-  cursorIndicatorMesh = new THREE.Mesh(cursorGeometry, cursorMaterial);
-  scene.add(cursorIndicatorMesh);
-
   // Explosions
   const explGeom = new THREE.SphereGeometry(1, 16, 16);
   const explMat = new THREE.MeshBasicMaterial({
@@ -682,7 +659,7 @@ function init3D() {
   scene.add(explosionMesh);
 
   // Cylinder hurdles (Now detailed combat watchtowers/bunkers)
-  obstacles.forEach((obs, idx) => {
+  obstacles.forEach(obs => {
     const obsMesh = createBattlefieldBunkerMesh(obs.radius, obs.height);
     const tHeight = getTerrainHeight(obs.position.x, obs.position.z);
     obsMesh.position.set(obs.position.x, tHeight, obs.position.z);
@@ -707,11 +684,6 @@ function init3D() {
 
   // Init Swarm Agents
   initDrones();
-
-  // Raycasting
-  canvas.addEventListener('mousemove', onMouseMove);
-  canvas.addEventListener('mouseenter', () => { isMouseOnCanvas = true; });
-  canvas.addEventListener('mouseleave', () => { isMouseOnCanvas = false; });
 }
 
 // ----------------------------------------------------
@@ -749,47 +721,14 @@ function initDrones() {
 
 function resetSim() {
   initDrones();
-  score = 0;
   totalInterceptHits = 0;
   logToConsole("Swarm tactical parameters reset to defaults.", "system");
-}
-
-// ----------------------------------------------------
-// Mouse Tracking
-// ----------------------------------------------------
-function onMouseMove(event) {
-  const rect = canvas.getBoundingClientRect();
-  mousePos.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  mousePos.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(mousePos, camera);
-  const intersects = raycaster.intersectObject(terrainMesh);
-  
-  if (intersects.length > 0) {
-    mouse3D.copy(intersects[0].point);
-    cursorIndicatorMesh.position.copy(mouse3D);
-    cursorIndicatorMesh.position.y += 2.0;
-  }
 }
 
 // ----------------------------------------------------
 // Swarm Physics Update loop
 // ----------------------------------------------------
 function updateSwarmPhysics(dt) {
-  // Track cursor velocity by storing last 5 positions
-  if (isMouseOnCanvas) {
-    lastTargetPositions.push(mouse3D.clone());
-    if (lastTargetPositions.length > 5) {
-      lastTargetPositions.shift();
-    }
-    if (lastTargetPositions.length > 1) {
-      const start = lastTargetPositions[0];
-      const end = lastTargetPositions[lastTargetPositions.length - 1];
-      targetVelocity.subVectors(end, start).multiplyScalar(0.2 / lastTargetPositions.length);
-    }
-  }
-
   // Calamity typhoon dynamic swirling winds
   if (calamityActive) {
     windDirection = (windDirection + 1.5) % 360;
@@ -799,11 +738,8 @@ function updateSwarmPhysics(dt) {
 
   // Determine active enemy target positions (piloted vs autonomous)
   // Hostile target operates under 100% autonomous evasive agent pilot logic
-  if (false) {
-    // disabled
-  } else {
-    // Evasive autonomous enemy fighter pilot logic (Wander + active escape + obstacle cover)
-    // 1. Organic random wander walks
+  // Evasive autonomous enemy fighter pilot logic (Wander + active escape + obstacle cover)
+  // 1. Organic random wander walks
     wanderAngle += (Math.random() - 0.5) * 0.4;
     
     // Choose dynamic target coordinates
@@ -873,7 +809,6 @@ function updateSwarmPhysics(dt) {
 
     targetVelocity.copy(enemyDroneVel);
     targetAdjustedTarget.copy(finalTarget);
-  }
 
   adjustedTarget.lerp(targetAdjustedTarget, 0.05);
 
@@ -899,26 +834,22 @@ function updateSwarmPhysics(dt) {
   });
 
   // Hit Interception game mode testing
-  if (!cursorLeaderActive) {
-    document.getElementById('intercept-status').style.display = 'block';
-    document.getElementById('hud-score').innerText = totalInterceptHits;
+  document.getElementById('intercept-status').style.display = 'block';
+  document.getElementById('hud-score').innerText = totalInterceptHits;
 
-    drones.forEach(d => {
-      const dist = d.position.distanceTo(finalTarget);
-      if (dist < 36) {
-        const now = Date.now();
-        if (now - lastHitTime > 300) {
-          totalInterceptHits++;
-          lastHitTime = now;
-          explosionPos.copy(finalTarget);
-          explosionOpacity = 1.0;
-          logToConsole(`Strategic Intercept Locked! Hostile UAV hit. Score: ${totalInterceptHits}`, "warning");
-        }
+  drones.forEach(d => {
+    const dist = d.position.distanceTo(finalTarget);
+    if (dist < 36) {
+      const now = Date.now();
+      if (now - lastHitTime > 300) {
+        totalInterceptHits++;
+        lastHitTime = now;
+        explosionPos.copy(finalTarget);
+        explosionOpacity = 1.0;
+        logToConsole(`Strategic Intercept Locked! Hostile UAV hit. Score: ${totalInterceptHits}`, "warning");
       }
-    });
-  } else {
-    document.getElementById('intercept-status').style.display = 'none';
-  }
+    }
+  });
 
   // Animate explosion sphere
   if (explosionOpacity > 0) {
@@ -1076,7 +1007,7 @@ async function updateSwarmStatsDisplay() {
 
     // Dynamic flash visual sync indicator in HUD console panel
     renderSwarmHUDList();
-  } catch (err) {
+  } catch {
     // quiet
   }
 }
@@ -1192,12 +1123,6 @@ function toggleHUDMode() {
   }
 }
 
-function toggleCursorLeader() {
-  cursorLeaderActive = document.getElementById('cursor-leader-toggle').checked;
-  document.getElementById('cursor-leader-label').innerText = cursorLeaderActive ? "Active" : "Disabled";
-  logToConsole(`Hostile target controller set: ${cursorLeaderActive ? 'Manual Pilot' : 'Evasive AI'}`, "system");
-}
-
 function toggleRadarMode() {
   document.body.classList.toggle('radar-mode');
   const isRadar = document.body.classList.contains('radar-mode');
@@ -1215,14 +1140,6 @@ function toggleRadarMode() {
 }
 
 function setPreset(type) {
-  if (cursorLeaderActive) {
-    cursorLeaderActive = false;
-    const toggle = document.getElementById('cursor-leader-toggle');
-    if (toggle) toggle.checked = false;
-    const label = document.getElementById('cursor-leader-label');
-    if (label) label.innerText = "Disabled";
-  }
-
   const buttons = document.querySelectorAll('.preset-btn');
   buttons.forEach(btn => btn.classList.remove('active'));
   document.getElementById(`btn-${type}`).classList.add('active');
