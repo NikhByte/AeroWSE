@@ -799,8 +799,32 @@ function updateSwarmPhysics(dt) {
 
   // Determine active enemy target positions (piloted vs autonomous)
   // Hostile target operates under 100% autonomous evasive agent pilot logic
-  if (false) {
-    // disabled
+  if (cursorLeaderActive && isMouseOnCanvas) {
+    const steer = new THREE.Vector3().subVectors(mouse3D, finalTarget);
+    
+    // Safety boundaries: keep drone above terrain
+    const terrainHeight = getTerrainHeight(finalTarget.x, finalTarget.z);
+    
+    // Evasion height constraints
+    // Maintain a nominal altitude of mouse3D.y + 60, but respect terrain height
+    const targetAlt = Math.max(terrainHeight + 45.0, Math.min(220, mouse3D.y + 60.0));
+    steer.y = (targetAlt - finalTarget.y) * 5.0;
+
+    // Apply manual steering force
+    enemyDroneVel.lerp(steer, 0.15); // more responsive than autonomous
+    enemyDroneVel.clampLength(0, 250.0);
+    
+    finalTarget.add(enemyDroneVel.clone().multiplyScalar(dt));
+
+    // World boundary limits
+    const bounds = 420;
+    if (finalTarget.x < -bounds) { finalTarget.x = -bounds; enemyDroneVel.x *= -0.8; wanderAngle += Math.PI; }
+    if (finalTarget.x > bounds) { finalTarget.x = bounds; enemyDroneVel.x *= -0.8; wanderAngle += Math.PI; }
+    if (finalTarget.z < -bounds) { finalTarget.z = -bounds; enemyDroneVel.z *= -0.8; wanderAngle += Math.PI; }
+    if (finalTarget.z > bounds) { finalTarget.z = bounds; enemyDroneVel.z *= -0.8; wanderAngle += Math.PI; }
+
+    targetVelocity.copy(enemyDroneVel);
+    targetAdjustedTarget.copy(finalTarget);
   } else {
     // Evasive autonomous enemy fighter pilot logic (Wander + active escape + obstacle cover)
     // 1. Organic random wander walks
@@ -1215,13 +1239,11 @@ function toggleRadarMode() {
 }
 
 function setPreset(type) {
-  if (cursorLeaderActive) {
-    cursorLeaderActive = false;
-    const toggle = document.getElementById('cursor-leader-toggle');
-    if (toggle) toggle.checked = false;
-    const label = document.getElementById('cursor-leader-label');
-    if (label) label.innerText = "Disabled";
-  }
+  cursorLeaderActive = false;
+  const toggle = document.getElementById('cursor-leader-toggle');
+  if (toggle) toggle.checked = false;
+  const label = document.getElementById('cursor-leader-label');
+  if (label) label.innerText = "Disabled";
 
   const buttons = document.querySelectorAll('.preset-btn');
   buttons.forEach(btn => btn.classList.remove('active'));
